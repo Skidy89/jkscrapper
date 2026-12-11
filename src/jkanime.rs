@@ -1,4 +1,6 @@
 pub mod jkanime {
+    use base64::{Engine as _, engine::general_purpose::STANDARD};
+    use regex::Regex;
     use reqwest::{
         Url,
         header::{HeaderMap, HeaderValue},
@@ -63,7 +65,7 @@ pub mod jkanime {
                 Err(format!("Request failed with status: {}", status).into())
             }
         }
-        
+
         pub fn search(&self, query: &str) -> Result<Vec<String>, Box<dyn std::error::Error>> {
             let url = format!("https://jkanime.net/buscar/{}", query);
             let response = self.make_request(&url)?;
@@ -76,7 +78,7 @@ pub mod jkanime {
         }
 
         pub fn get_details(&self, url: &str) -> Result<Anime, Box<dyn std::error::Error>> {
-            let response = self.make_request(&url)?;
+            let response = self.make_request(url)?;
             let document = Html::parse_document(&response);
             let r = document.root_element();
             let id = f_attr(r, "#guardar-anime", "data-anime").unwrap_or_default();
@@ -151,11 +153,7 @@ pub mod jkanime {
                     .send()?;
 
                 if !response.status().is_success() {
-                    return Err(format!(
-                        "HTTP {}: {endpoint}",
-                        response.status()
-                    )
-                    .into());
+                    return Err(format!("HTTP {}: {endpoint}", response.status()).into());
                 }
 
                 let payload: serde_json::Value = serde_json::from_str(&response.text()?)?;
@@ -185,6 +183,43 @@ pub mod jkanime {
             }
 
             Ok(episodes)
+        }
+        pub fn request_download(
+            &self,
+            episode: &str,
+        ) -> Result<String, Box<dyn std::error::Error>> {
+            let html = self
+                .client
+                .get(episode)
+                .send()?
+                .error_for_status()?
+                .text()?;
+
+            let re = Regex::new(r#"video\[1\]\s*=\s*'<iframe[^>]*?src="([^"]+)""#)?;
+            let src = re.captures(&html).ok_or("iframe not found")?[1].to_string();
+            let player_url = if src.starts_with('/') {
+                format!("https://jkanime.net{src}")
+            } else {
+                src
+            };
+            let h = self.make_request(&player_url);
+            if h.is_err() {
+                return Err(format!("Error fetching player page: {}", h.unwrap_err()).into());
+            }
+            let html = h.unwrap();
+            let doc = Html::parse_document(&html);
+            let script_sel = Selector::parse("script").unwrap();
+            let re = Regex::new(r#"url:\s*atob\(['"]([^'"]+)['"]\)"#)?;
+
+            for script in doc.select(&script_sel) {
+                let code = script.inner_html();
+
+                if let Some(caps) = re.captures(&code) {
+                    let bytes = STANDARD.decode(&caps[1])?;
+                    return Ok(String::from_utf8(bytes)?);
+                }
+            }
+            Err("couldnt find m3u8 url".into())
         }
     }
 }
