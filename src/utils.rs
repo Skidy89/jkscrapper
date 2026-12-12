@@ -22,21 +22,11 @@ pub fn request(url: &str) -> Result<String, Box<dyn std::error::Error>> {
         .text()?;
     Ok(response)
 }
-pub fn sanitize_name(name: &str) -> String {
-    let cleaned: String = name
-        .chars()
-        .map(|c| {
-            if c.is_control() || r#"\/:*?"<>|"#.contains(c) {
-                '_'
-            } else {
-                c
-            }
-        })
-        .collect();
-    let cleaned = cleaned.trim().trim_end_matches(['.', ' ']);
-    if cleaned.is_empty() {
-        "_".to_string()
+pub fn get_ep_from_url(url: &str) -> String {
+    let parts: Vec<&str> = url.trim_end_matches('/').split('/').collect();
+    if let Some(ep) = parts.last() {
+        ep.to_string()
     } else {
-        cleaned.to_string()
+        String::new()
     }
 }
