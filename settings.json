@@ -1,0 +1,6 @@
+{
+  "download_path": "downloads",
+  "max_workers": 7,
+  "retry_attempts": 3,
+  "use_streamed_download": false
+}

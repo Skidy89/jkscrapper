@@ -44,14 +44,16 @@ pub mod console {
                 "Welcome to the jkAnime Scrapper!
     What would you like to do?
     1. Search
-    2. settings
-    3. Exit"
+    2. Settings
+    3. Current Settings
+    4. Exit"
             );
             let choice = self.ask_choice();
             match choice.as_str() {
                 "1" => self.search(),
                 "2" => self.settings(),
-                "3" => {
+                "3" => self.current_settings(),
+                "4" => {
                     println!("Exiting...");
                     std::process::exit(0);
                 }
@@ -62,12 +64,26 @@ pub mod console {
                 }
             }
         }
+        fn current_settings(&mut self) {
+            let d = self.m3u8.get_stuff();
+            println!(
+                "Current Settings:
+Download Path: {}
+Download Threads: {}
+Retry Attempts: {}
+",
+                d.1, d.2, d.3
+            );
+            self.with_sleep(5);
+            self.start();
+        }
         fn settings(&mut self) {
             print!(
                 "Settings Menu:
 1. Set download path
 2. Set download threads
-3. Back to main menu
+3. Set retry attempts
+4. Back to main menu
 "
             );
             let choice = self.ask_choice();
@@ -101,7 +117,7 @@ pub mod console {
                         self.settings();
                         return;
                     }
-                    if f == 10 {
+                    if f >= 10 {
                         print!(
                             "Warning: Setting threads to 10 may cause issues with some servers. Proceed? (y/n): "
                         );
@@ -117,7 +133,42 @@ pub mod console {
                     self.with_sleep(2);
                     self.settings();
                 }
-                "3" => self.start(),
+                "3" => {
+                    let r = question("Enter number of retry attempts: ");
+                    let r = r.parse::<usize>();
+                    if r.is_err() {
+                        println!("Invalid number of retry attempts!");
+                        self.with_sleep(2);
+                        self.settings();
+                        return;
+                    }
+                    let f = r.unwrap();
+                    if f == 0 {
+                        println!("Number of retry attempts cannot be 0!");
+                        self.with_sleep(2);
+                        self.settings();
+                        return;
+                    }
+                    if f >= 10 {
+                        print!(
+                            "Warning: Please avoid putting more than 10 retry attempts, as it may lead to slow requests each time. Proceed? (y/n): "
+                        );
+                        let proceed = self.ask_choice();
+                        if proceed.to_lowercase() != "n" {
+                            println!("Aborting setting retry attempts to 10.");
+                            self.with_sleep(2);
+                            self.settings();
+                        }
+                    }
+                    self.m3u8.set_retry_attempts(f);
+                    print!(
+                        "Retry attempts set to: {}\n",
+                        self.m3u8.get_retry_attempts()
+                    );
+                    self.with_sleep(2);
+                    self.settings();
+                }
+                "4" => self.start(),
                 _ => {
                     println!("thats not a valid choice!!");
                     self.with_sleep(2);
@@ -155,6 +206,11 @@ pub mod console {
         }
         fn fetch_anime(&mut self, anime: &Vec<String>) {
             let selection = question("Enter the number of the anime you want to fetch: ");
+            if selection.trim().is_empty() {
+                println!("empty selection!");
+                self.with_sleep(2);
+                self.fetch_anime(anime);
+            }
             let selection: usize = selection.parse().unwrap();
             if selection == 0 || selection > anime.len() {
                 println!("Invalid selection!");
@@ -221,6 +277,12 @@ Episodes List: {}
                     return;
                 }
             }
+            if selected_episodes.is_empty() {
+                println!("No episodes selected!");
+                self.with_sleep(2);
+                self.select_episodes(episodes, name);
+                return;
+            }
             let d = self.m3u8.get_stuff();
             let q = question(&format!(
                 "
@@ -275,6 +337,23 @@ Do you want to proceed with the download? (y/n): ",
                 }
                 let duration = start.elapsed();
                 println!("Downloaded episode: {} in {:?}", episode, duration);
+            }
+            print!("Downloaded all selected episodes successfully!");
+            self.with_sleep(2);
+            let f = question("Do you want to go to main menu? (y/n)");
+            match f.as_str() {
+                "y" => {
+                    self.start();
+                }
+                "n" => {
+                    println!("Exiting...");
+                    self.with_sleep(2);
+                    std::process::exit(0);
+                }
+                _ => {
+                    println!("Invalid choice. Exiting...");
+                    std::process::exit(0);
+                }
             }
         }
     }

@@ -1,4 +1,8 @@
 pub mod m3u8_reader {
+    use crate::settings::{
+        self,
+        m3u8_settings::{self, DEFAULT_SETTINGS_PATH},
+    };
     use reqwest::{
         Url,
         blocking::Client,
@@ -15,15 +19,13 @@ pub mod m3u8_reader {
     };
 
     const TEMP_DIR: &str = "temp";
-    const DOWNLOAD_DIR: &str = "downloads";
-    const WORKERS: usize = 7;
+
     // https://stackoverflow.com/questions/63810977/strange-behavior-when-adding-the-send-trait-to-a-boxed-trait-object
     type BoxErr = Box<dyn Error + Send + Sync>;
 
     pub struct M3u8Reader {
         client: Client,
-        download_path: String,
-        workers: usize,
+        settings: m3u8_settings::Settings,
     }
     pub struct DownloadOptions {
         pub name: String,
@@ -43,56 +45,70 @@ pub mod m3u8_reader {
 
     impl M3u8Reader {
         pub fn new() -> Result<Self, BoxErr> {
+            let settings = settings::m3u8_settings::Settings::load(DEFAULT_SETTINGS_PATH)?;
             let mut headers = HeaderMap::new();
             headers.insert(USER_AGENT, HeaderValue::from_static("Mozilla/5.0"));
             headers.insert(REFERER, HeaderValue::from_static("https://jkanime.net/"));
 
             let client = Client::builder()
                 .default_headers(headers)
-                .pool_max_idle_per_host(WORKERS)
+                .pool_max_idle_per_host(settings.max_workers)
                 .pool_idle_timeout(Duration::from_secs(90))
                 .tcp_keepalive(Duration::from_secs(30))
                 .timeout(Duration::from_secs(30))
                 .build()?;
-
-            Ok(Self {
-                client,
-                download_path: String::new(),
-                workers: WORKERS,
-            })
+            Ok(Self { client, settings })
         }
 
         pub fn set_download_path(&mut self, path: &str) -> Result<(), BoxErr> {
             if !Path::new(path).exists() {
                 return Err(format!("download path {path} does not exist").into());
             }
-            self.download_path = path.to_string();
+            self.settings.download_path = path.to_string();
+            self.settings.save(DEFAULT_SETTINGS_PATH)?;
             Ok(())
         }
         pub fn set_workers(&mut self, workers: usize) {
-            self.workers = workers;
+            self.settings.max_workers = workers;
+            let _ = self.settings.save(DEFAULT_SETTINGS_PATH);
+        }
+        pub fn set_retry_attempts(&mut self, attempts: usize) {
+            self.settings.retry_attempts = attempts;
+            let _ = self.settings.save(DEFAULT_SETTINGS_PATH);
+        }
+        pub fn set_use_streamed_download(&mut self, use_streamed: bool) {
+            self.settings.use_streamed_download = use_streamed;
+            let _ = self.settings.save(DEFAULT_SETTINGS_PATH);
+        }
+        pub fn get_use_streamed_download(&mut self) -> bool {
+            self.settings.use_streamed_download
+        }
+        pub fn get_retry_attempts(&mut self) -> usize {
+            self.settings.retry_attempts
         }
         pub fn get_workers(&mut self) -> usize {
-            if self.workers == 0 {
-                println!("Workers is set to 0, using default value: {WORKERS}");
-                self.workers = WORKERS;
-            }
-            self.workers
+            self.settings.max_workers
         }
         pub fn get_download_path(&mut self) -> &str {
-            if self.download_path.is_empty() {
-                print!("Download path is not set. Using default path: {DOWNLOAD_DIR}\n");
-                self.download_path = DOWNLOAD_DIR.to_string();
-            }
-            &self.download_path
+            &self.settings.download_path
         }
-        pub fn get_stuff(&self) -> (&Client, &str, usize) {
-            (&self.client, &self.download_path, self.workers)
+        pub fn get_stuff(&self) -> (&Client, &str, usize, usize) {
+            (
+                &self.client,
+                &self.settings.download_path,
+                self.settings.max_workers,
+                self.settings.retry_attempts,
+            )
         }
         pub fn set_stuff(&mut self) -> (&Client, &str, usize) {
             self.get_download_path();
             self.get_workers();
-            (&self.client, &self.download_path, self.workers)
+            let _ = self.settings.save(DEFAULT_SETTINGS_PATH);
+            (
+                &self.client,
+                &self.settings.download_path,
+                self.settings.max_workers,
+            )
         }
         fn make_request(&self, url: &str) -> Result<String, Box<dyn std::error::Error>> {
             let response = self.client.get(url).send()?;
@@ -155,11 +171,7 @@ pub mod m3u8_reader {
             title: &str,
             ep_number: &str,
         ) -> Result<(), BoxErr> {
-            let base = if self.download_path.is_empty() {
-                DOWNLOAD_DIR
-            } else {
-                &self.download_path
-            };
+            let base = &self.settings.download_path;
 
             let title = sanitize(title);
             let dir = Path::new(base).join(&title);
@@ -185,7 +197,7 @@ pub mod m3u8_reader {
         pub fn fetch_all(&self, urls: &[String]) -> Result<(), BoxErr> {
             let next = AtomicUsize::new(0);
             let failed = AtomicBool::new(false);
-            let workers = self.workers.min(urls.len());
+            let workers = self.settings.max_workers.min(urls.len());
 
             thread::scope(|s| {
                 let mut handles = Vec::new();
@@ -212,6 +224,21 @@ pub mod m3u8_reader {
                             };
                             if let Err(e) = run() {
                                 failed.store(true, SeqCst);
+                                let mut retries = 0;
+                                let mut seconds = 2;
+                                while retries < self.settings.retry_attempts {
+                                    retries += 1;
+                                    seconds *= 2;
+                                    println!(
+                                        "segment {i} ({url}) failed, retrying {}/{}...",
+                                        retries, self.settings.retry_attempts
+                                    );
+                                    thread::sleep(Duration::from_secs(seconds));
+                                    if run().is_ok() {
+                                        failed.store(false, SeqCst);
+                                        break;
+                                    }
+                                }
                                 return Err(format!("segment {i} ({url}): {e}").into());
                             }
                         }
