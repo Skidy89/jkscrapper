@@ -1,6 +1,0 @@
-{
-  "download_path": "E:/",
-  "max_workers": 10,
-  "retry_attempts": 7,
-  "use_streamed_download": false
-}
