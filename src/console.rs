@@ -241,6 +241,7 @@ Retry Attempts: {}
                     .join("\n");
                 print!(
                     "Fetched Successfully!
+Image: {:?}
 Title: {}
 Episodes: {:?}
 Duration: {:?}
@@ -248,6 +249,7 @@ Status: {:?}
 Score: {:?}
 Episodes List: {}
 ",
+                    info.image,
                     info.title,
                     info.episodes,
                     info.duration,

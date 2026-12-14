@@ -65,6 +65,20 @@ pub mod jkanime {
                 Err(format!("Request failed with status: {}", status).into())
             }
         }
+        pub fn fetch_image(&self, url: &str) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+            let response = self
+                .client
+                .get(url)
+                .header("Referer", "https://jkanime.net/")
+                .header("Accept", "image/avif,image/webp,image/*,*/*;q=0.8")
+                .send()?
+                .error_for_status()?;
+            let status = response.status();
+            if !status.is_success() {
+                return Err(format!("Request failed with status: {}", status).into());
+            }
+            Ok(response.bytes()?.to_vec())
+        }
 
         pub fn search(&self, query: &str) -> Result<Vec<String>, Box<dyn std::error::Error>> {
             let url = format!("https://jkanime.net/buscar/{}", query);

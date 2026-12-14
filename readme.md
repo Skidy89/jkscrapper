@@ -65,7 +65,6 @@ use this project **locally**, jkanime blocks **datacenters** so, if you planning
 
 ## TODO
 
-- use [egui](https://www.egui.rs/)
-- tests on edge cases
+
 - make a setup wizard
 - napi-rs binding

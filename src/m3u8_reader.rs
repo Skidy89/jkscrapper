@@ -181,7 +181,7 @@ pub mod m3u8_reader {
             let final_path = dir.join(format!("{}-{}.ts", title, sanitize(ep_number)));
             let path = final_path.to_str().ok_or("invalid path")?;
             if final_path.exists() {
-                return Err(format!("file already exists: {}", final_path.display()).into());
+                return Ok(());
             }
 
             let result = self.fetch_all(urls);
