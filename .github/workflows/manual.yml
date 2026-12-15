@@ -35,7 +35,7 @@ jobs:
       - name: download rust
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Dependencias de Linux (egui/eframe)
+      - name: Linux egui
         if: matrix.os == 'ubuntu-latest'
         run: |
           sudo apt-get update
