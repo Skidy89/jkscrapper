@@ -9,7 +9,7 @@ on:
 
 env:
   CARGO_TERM_COLOR: always
-  BIN_NAME: JKS   
+  BIN_NAME: JKS
 
 jobs:
   build:
@@ -47,7 +47,7 @@ jobs:
       - name: cargo cache
         uses: Swatinem/rust-cache@v2
 
-      - name: Compile 
+      - name: Compile
         run: cargo build --release --locked
 
       - name: Prepare

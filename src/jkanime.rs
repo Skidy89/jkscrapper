@@ -209,31 +209,31 @@ pub mod jkanime {
                 .error_for_status()?
                 .text()?;
 
-            let re = Regex::new(r#"video\[1\]\s*=\s*'<iframe[^>]*?src="([^"]+)""#)?;
-            let src = re.captures(&html).ok_or("iframe not found")?[1].to_string();
-            let player_url = if src.starts_with('/') {
-                format!("https://jkanime.net{src}")
-            } else {
-                src
-            };
-            let h = self.make_request(&player_url);
-            if h.is_err() {
-                return Err(format!("Error fetching player page: {}", h.unwrap_err()).into());
-            }
-            let html = h.unwrap();
-            let doc = Html::parse_document(&html);
-            let script_sel = Selector::parse("script").unwrap();
-            let re = Regex::new(r#"url:\s*atob\(['"]([^'"]+)['"]\)"#)?;
-
-            for script in doc.select(&script_sel) {
-                let code = script.inner_html();
-
-                if let Some(caps) = re.captures(&code) {
-                    let bytes = STANDARD.decode(&caps[1])?;
-                    return Ok(String::from_utf8(bytes)?);
+            let mut errors = Vec::new();
+            for (name, player) in [("desu", "um"), ("magi", "umv")] {
+                let re = Regex::new(&format!(r#"src="?([^"\s>]*/jkplayer/{player}\?[^"\s>]+)"#))?;
+                let Some(caps) = re.captures(&html) else {
+                    errors.push(format!("{name}: iframe not found"));
+                    continue;
+                };
+                match self.player_m3u8(&caps[1]) {
+                    Ok(url) => return Ok(url),
+                    Err(e) => errors.push(format!("{name}: {e}")),
                 }
             }
-            Err("couldnt find m3u8 url".into())
+            Err(errors.join("; ").into())
+        }
+        fn player_m3u8(&self, src: &str) -> Result<String, Box<dyn std::error::Error>> {
+            let player_url = Url::parse("https://jkanime.net")?.join(src)?;
+            let html = self.make_request(player_url.as_str())?;
+
+            let re = Regex::new(r#"url:\s*atob\(['"]([^'"]+)['"]\)"#)?;
+            if let Some(caps) = re.captures(&html) {
+                return Ok(String::from_utf8(STANDARD.decode(&caps[1])?)?);
+            }
+            let doc = Html::parse_document(&html);
+            f_attr(doc.root_element(), r#"source[src*=".m3u8"]"#, "src")
+                .ok_or_else(|| "couldnt find m3u8 url".into())
         }
     }
 }

@@ -122,7 +122,7 @@ Retry Attempts: {}
                             "Warning: Setting threads to 10 may cause issues with some servers. Proceed? (y/n): "
                         );
                         let proceed = self.ask_choice();
-                        if proceed.to_lowercase() != "n" {
+                        if proceed.to_lowercase() != "y" {
                             println!("Aborting setting threads to 10.");
                             self.with_sleep(2);
                             self.settings();
@@ -154,7 +154,7 @@ Retry Attempts: {}
                             "Warning: Please avoid putting more than 10 retry attempts, as it may lead to slow requests each time. Proceed? (y/n): "
                         );
                         let proceed = self.ask_choice();
-                        if proceed.to_lowercase() != "n" {
+                        if proceed.to_lowercase() != "y" {
                             println!("Aborting setting retry attempts to 10.");
                             self.with_sleep(2);
                             self.settings();

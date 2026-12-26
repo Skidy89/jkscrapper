@@ -208,7 +208,6 @@ pub mod m3u8_reader {
                             let Some(url) = urls.get(i) else {
                                 return Ok(());
                             };
-
                             let run = || -> Result<(), BoxErr> {
                                 let mut response =
                                     self.client.get(url).send()?.error_for_status()?;
@@ -222,23 +221,22 @@ pub mod m3u8_reader {
                                 fs::rename(&part, format!("{TEMP_DIR}/{i}.ts"))?;
                                 Ok(())
                             };
-                            if let Err(e) = run() {
+                            let mut result = run();
+                            let mut retries = 0;
+                            let mut seconds = 2;
+                            while result.is_err() && retries < self.settings.retry_attempts {
+                                retries += 1;
+                                seconds *= 2;
+                                println!(
+                                    "segment {i} ({url}) failed, retrying {}/{}...",
+                                    retries, self.settings.retry_attempts
+                                );
+
+                                thread::sleep(Duration::from_secs(seconds));
+                                result = run();
+                            }
+                            if let Err(e) = result {
                                 failed.store(true, SeqCst);
-                                let mut retries = 0;
-                                let mut seconds = 2;
-                                while retries < self.settings.retry_attempts {
-                                    retries += 1;
-                                    seconds *= 2;
-                                    println!(
-                                        "segment {i} ({url}) failed, retrying {}/{}...",
-                                        retries, self.settings.retry_attempts
-                                    );
-                                    thread::sleep(Duration::from_secs(seconds));
-                                    if run().is_ok() {
-                                        failed.store(false, SeqCst);
-                                        break;
-                                    }
-                                }
                                 return Err(format!("segment {i} ({url}): {e}").into());
                             }
                         }

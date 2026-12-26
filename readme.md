@@ -27,7 +27,7 @@ Requeriments:
 
 ```bash
 git clone https://github.com/Skidy89/jkscrapper
-cd JKS
+cd jkscrapper
 cargo build --release
 ```
 
@@ -39,7 +39,7 @@ Run it with cargo:
 cargo run --release
 ```
 
-or simply run the compiled binary directly, The program is interactive:
+this program was meant to be a console-app, now uses egui to render a simple search bar
 
 ## Fun stuff
 
@@ -64,7 +64,6 @@ this download was on **15** download threads, going further might cause a 429 ht
 use this project **locally**, jkanime blocks **datacenters** so, if you planning into putting it as a scrapper, use a reverse proxy instead!
 
 ## TODO
-
 
 - make a setup wizard
 - napi-rs binding
